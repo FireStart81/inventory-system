@@ -1,28 +1,41 @@
 # Test Plan
 
-## Core Success Scenario (manual)
-1. Open app without logging in → products table loads with seed data (no login wall).
-2. Click **Add Product** → fill in: "Welding Wire 0.8mm", unit "kg", min order qty 20, current qty 8 → Save.
-3. New row appears in table with **Low Stock** badge (8 ≤ 20).
-4. Add a second product: "Safety Gloves L", unit "pair", min 50, current 60 → **OK** badge.
-5. Click **Generate Reorder List** → system creates a list → navigates to list detail.
-6. List contains exactly "Welding Wire 0.8mm" (current 8, min 20). "Safety Gloves L" is absent.
-7. Navigate to Reorder Lists index → new list appears with today's date and item count 1.
-8. Click **Mark Acknowledged** → status changes to Acknowledged.
+## v1 Success Scenario (manual)
 
-## Empty States
-- Products table with no rows → shows "No products yet. Add your first product."
-- Generate Reorder List when all stock is adequate → shows "All products are adequately stocked. No reorder needed."
-- Reorder Lists page with no lists → shows "No reorder lists have been generated yet."
+### Setup
+Open app in browser (no login). Confirm `/consumables` shows seeded products.
 
-## Error Cases
-- Submit Add Product with blank description → inline validation error, no DB write.
-- Submit with non-numeric qty → field error shown.
-- Upload an Excel file with no recognisable columns → import shows "Could not read file. Ensure columns include Description, Unit, Min Order Qty, and Current Qty."
-- Upload a non-Excel file (.pdf) → "Unsupported file type" error.
-- Edge Function timeout on Generate → user sees "Failed to generate list. Please try again." No partial list created.
+### Step 1 — Record Usage
+1. Go to `/usage/new`.
+2. Select **Nitrile Gloves (M)**, enter requester = "Faizal", qty = 2.
+3. Submit.
+4. **Pass:** Usage log row appears in DB; `current_qty` for Nitrile Gloves decrements by 2.
 
-## Permission Checks (Sprint 4)
-- Unauthenticated direct POST `/api/products` → 403.
-- Purchasing Officer session → Add Product button absent from DOM.
-- Storekeeper session → full CRUD available.
+### Step 2 — Reorder List Generated
+1. Go to `/reorder`.
+2. **Pass:** Nitrile Gloves appears with status **pending** (current qty ≤ min stock qty).
+3. **Pass:** A consumable above min stock does NOT appear.
+
+### Step 3 — Mark Ordered
+1. Click **Mark Ordered** on the Nitrile Gloves reorder item.
+2. **Pass:** Status changes to **ordered**; `ordered_at` timestamp set; audit log row written.
+
+### Step 4 — Mark Delivered
+1. Click **Mark Delivered**, enter received qty = 20.
+2. **Pass:** Status changes to **delivered**; `delivered_at` set; `consumable.current_qty` increments by 20; audit log row written.
+3. Refresh page — all values persist.
+
+---
+
+## Edge & Error Cases
+
+| Scenario | Expected Result |
+|---|---|
+| Submit usage form with qty = 0 | Validation error: "Quantity must be greater than 0" |
+| Submit usage form with no requester name | Validation error: "Requester name is required" |
+| Consumable qty already above min stock | Does NOT appear on reorder list |
+| Mark Delivered with received_qty blank | Validation error: "Received quantity is required" |
+| Duplicate active reorder item | Second insert blocked — only one pending/ordered row per consumable |
+| Network error on form submit | Error banner shown; form data retained; no partial write |
+| `/consumables` with no rows in DB | Empty state shown with "Add your first consumable" CTA |
+| `/reorder` with no items below min stock | Empty state: "All stock levels are healthy" |

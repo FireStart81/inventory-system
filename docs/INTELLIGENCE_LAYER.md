@@ -1,30 +1,37 @@
 # Intelligence Layer
 
-## v1 — Rule-Based Only
-No AI in v1. The reorder trigger is a hard rule: `current_qty <= min_order_qty`. This is the ground truth and must work reliably before any smart layer is added.
+## v1 — Rule-Based Only (no AI)
+All logic is deterministic and runs in Postgres / server actions.
 
-## Messy Inputs to Handle
-- Excel files with inconsistent column names or extra header rows → normalise on import (map common synonyms: "Qty", "Quantity", "Current Stock")
-- Blank unit cells → default to "pcs", flag for review
-- Non-numeric qty values → skip row, report in import summary
+### Reorder Trigger Rule
+```
+IF consumable.current_qty <= consumable.min_stock_qty
+  AND no reorder_item with status IN ('pending','ordered') exists for this consumable
+THEN insert reorder_item(status='pending', qty_to_order = min_stock_qty * 2)
+```
 
-## Auto-Structure Schema (import normalisation)
+### Events to Track (for future scoring)
+| Event | Fields |
+|---|---|
+| usage_recorded | consumable_id, qty_taken, created_at |
+| reorder_triggered | consumable_id, current_qty, min_stock_qty |
+| delivered | consumable_id, received_qty, days_since_ordered |
+
+## Later — Scored Intelligence
+- **Stockout risk score** per consumable: `avg_daily_usage × days_until_restock` → numeric 0–100
+- **AI-suggested order qty**: based on trailing 30-day usage rate
+- For any AI-generated field store: `value`, `source` (model + version), `confidence` (0.0–1.0), `review_status` (unreviewed / accepted / overridden)
+
+### Example AI field (future consumables table extension)
 ```json
 {
-  "description": "Cutting Disc 115mm",
-  "unit": "pcs",
-  "min_order_qty": 50,
-  "current_qty": 12,
-  "_import_warnings": ["unit was blank, defaulted to pcs"]
+  "suggested_order_qty": 25,
+  "suggested_order_qty_source": "gpt-4o usage-rate-v1",
+  "suggested_order_qty_confidence": 0.82,
+  "suggested_order_qty_review_status": "unreviewed"
 }
 ```
 
-## Events to Track
-- Product created / updated / deleted
-- Reorder list generated (how many items triggered)
-- Excel import completed (row count, error count)
-
-## Later — AI Features
-- **Suggested reorder qty**: based on average consumption rate (stored as `suggested_qty`, `source: 'ai'`, `confidence: 0–1`, `review_status: 'unreviewed'`)
-- **Anomaly alert**: flags products with suspiciously large qty drops
-- Storekeeper reviews and accepts/overrides AI suggestion before the list is finalised
+## What Gets Ranked (later)
+- Consumables by stockout urgency (current qty / avg daily usage)
+- Suppliers by average delivery days

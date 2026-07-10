@@ -1,26 +1,31 @@
 # Architecture
 
 ## Stack
-- **Frontend**: Next.js 14 (App Router) on Vercel
-- **Backend / DB**: Supabase (Postgres + Auth + Storage)
-- **Excel parsing**: `xlsx` npm package (client-side parse → server insert)
+- **Frontend:** Next.js 14 (App Router, TypeScript)
+- **Database & Auth:** Supabase (Postgres, RLS, Auth)
+- **Hosting:** Vercel
 
-## Now vs Later
-**Now**: Product CRUD, Excel import, reorder list generation, role-gated views, seed data visible without login.
-**Later**: Supplier linking, PO drafting, stock movement log, barcode input, email notifications.
+## What to Build Now vs Later
+| Now | Later |
+|---|---|
+| Supplier & consumable CRUD | Excel import |
+| Usage log + qty decrement | Barcode scan |
+| Auto reorder list | Dashboard summary cards |
+| Ordered / Delivered status flow | Notification emails |
+| Role-based login (lock-down sprint) | Predictive reorder AI |
 
-## Key User Action — Generate Reorder List
-1. Storekeeper clicks **Generate Reorder List** on the dashboard.
-2. Frontend calls a Supabase Edge Function `generate_reorder_list`.
-3. Function queries all `products` where `current_qty <= min_order_qty`.
-4. Creates one `reorder_lists` row (timestamp, generated_by) and inserts a `reorder_list_items` row for each qualifying product (snapshot of qty values).
-5. Returns the new list ID; frontend navigates to the list detail page.
-6. Purchasing officer opens the list — reads from `reorder_list_items` joined with `products`.
+## Key User Action — Step by Step
+1. Storekeeper opens **Record Usage** form, selects product, enters requester name + qty.
+2. App writes a `usage_log` row; a Supabase function decrements `consumables.current_qty`.
+3. If `current_qty ≤ min_stock_qty`, an `reorder_items` row is inserted (status: *pending*) — checked on every usage save and on manual demand.
+4. Purchasing officer opens **Reorder List**, sees pending item, clicks **Mark Ordered** — sets `ordered_at`, status → *ordered*.
+5. Storekeeper opens **Reorder List**, sees ordered item, clicks **Mark Delivered**, enters `received_qty` — sets `delivered_at`, status → *delivered*, increments `current_qty`.
+6. Every state change appends a row to `audit_logs`.
 
 ## Layer Plan
-1. **Data layer first** — schema, constraints, RLS policies, seed rows.
-2. **App logic** — CRUD pages, Excel import, list generation Edge Function.
-3. **Smart features later** — AI-suggested reorder quantities, anomaly alerts.
+1. **Data layer** — tables, constraints, RLS policies (enforced in Postgres, not just UI)
+2. **App logic** — Next.js server actions handle qty arithmetic and reorder-check server-side
+3. **Smart features** (later) — usage-rate scoring, predicted stockout date, AI draft purchase descriptions
 
 ## Core Without AI
-The reorder trigger is a deterministic rule (`current_qty <= min_order_qty`). No AI is needed for the system to function correctly.
+All qty tracking, reorder detection, and status transitions are pure SQL / server logic. No AI dependency at runtime.

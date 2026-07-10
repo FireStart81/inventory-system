@@ -1,6 +1,6 @@
 # inventory-system
 
-A role-gated inventory system for manufacturing consumables that tracks stock levels and auto-generates purchase request lists when quantities fall at or below minimum order thresholds.
+A secure, role-based inventory system for consumable products — enabling storekeepers to record usage and trigger reorder lists, and purchasing officers to manage orders from request through delivery.
 
 ## ⚠️ READ THIS BEFORE WRITING ANY CODE
 A complete, correct plan for this app is already committed in `/docs`. Do **not** start

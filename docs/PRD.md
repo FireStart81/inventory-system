@@ -1,33 +1,36 @@
-# PRD — Inventory System (Manufacturing Consumables)
+# PRD — Inventory System
 
 ## Problem
-Storekeepers have no structured way to track consumable product stock levels or signal purchasing officers when items need replenishment. Replenishment decisions are ad-hoc and error-prone.
+The production storeroom has no digital record of consumable usage. Stock levels drift from physical reality, reorders are missed or duplicated, and there is no clear handoff between the storekeeper and the purchasing officer.
 
 ## Target Users
-- **Storekeeper** — manages product catalog, updates quantities, triggers reorder lists
-- **Purchasing Officer** — views and acts on generated reorder lists
+- **Storekeeper** — records product issues, triggers reorder lists, confirms deliveries.
+- **Purchasing Officer** — views reorder list, raises purchase orders, marks items as ordered.
 
 ## Core Objects
-- **Product** — consumable item with description, unit, min order qty, current qty
-- **Reorder List** — on-demand snapshot of all products at or below min order qty
-- **Reorder List Item** — line item linking a product to a specific reorder list
-- **Import Batch** — record of an Excel import event
+| Object | Purpose |
+|---|---|
+| Supplier | Companies that supply consumables |
+| Consumable | A stocked product with description, unit, min stock qty, current qty |
+| Usage Log | Record of who took what and how many; decrements current qty |
+| Reorder Item | Auto-generated line when current qty ≤ min stock qty; tracks ordered/delivered status |
+| Audit Log | Immutable record of every state-changing action |
 
 ## MVP Must-Haves (v1)
-- [ ] Add a product manually (description, unit, min order qty, current qty)
-- [ ] Edit / delete a product
-- [ ] Import products from an Excel (.xlsx) file
-- [ ] Products table view showing all items with stock-level status indicators
-- [ ] Generate a Reorder List (captures all products where current qty ≤ min order qty at that moment)
-- [ ] View generated Reorder Lists and their line items
-- [ ] Role-based access: Storekeeper can manage products and generate lists; Purchasing Officer can view lists
+- [ ] Supplier CRUD (name, contact, email, phone)
+- [ ] Consumable CRUD (description, unit, min stock qty, current qty, supplier)
+- [ ] Usage log form — requester name, product, qty taken → current qty decrements
+- [ ] Reorder list auto-generated from consumables where current qty ≤ min stock qty
+- [ ] Purchasing officer marks reorder item → **ordered**
+- [ ] Storekeeper marks ordered item → **delivered**, enters received qty → current qty increments
+- [ ] Role-based login (storekeeper / purchasing officer)
 
 ## Non-Goals (v1)
-- Supplier management
-- Purchase order creation or sending
 - Barcode / QR scanning
-- Real-time stock deductions from production records
+- Supplier self-service portal
 - Multi-warehouse / multi-location
+- Predictive reorder suggestions
+- Mobile app
 
-## Success Criteria
-A storekeeper keys in five products (two below min qty), clicks **Generate Reorder List**, and the system produces a dated list containing exactly those two products. A purchasing officer logs in and sees the same list with correct quantities — no extra setup required.
+## Definition of Done
+**Pass:** A storekeeper logs that Faizal took 3 boxes of Nitrile Gloves; current qty drops below min stock; the reorder list shows the item as *pending*; the purchasing officer marks it *ordered*; the storekeeper marks it *delivered* with received qty; current qty updates — all persisted in the database and visible on refresh without any seed-only workaround.

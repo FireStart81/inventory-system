@@ -1,24 +1,27 @@
 # Security
 
 ## Secret Handling
-- `SUPABASE_SERVICE_ROLE_KEY` — server-side only (Edge Functions, never in frontend bundle)
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — public, read-only, safe for frontend
-- No secrets in `.env.local` committed to repo; use Vercel env vars
+- Supabase service-role key: server-side only (Next.js server actions / API routes). Never in client bundles or `.env.local` committed to git.
+- Supabase anon key: safe for client — exposed only after RLS is confirmed correct.
+- All environment variables prefixed `SUPABASE_` (service) vs `NEXT_PUBLIC_SUPABASE_` (anon).
 
-## Permission Model (v1 → Lock-down)
-| Role | Can do |
+## Permission Model
+| Role | Can Do |
 |---|---|
-| Anonymous (demo) | Read all products and lists (v1 permissive RLS) |
-| Storekeeper | Create/edit/delete products, generate reorder lists, import Excel |
-| Purchasing Officer | View reorder lists, mark acknowledged |
+| Storekeeper | Record usage, view consumables, mark reorder items delivered |
+| Purchasing Officer | View reorder list, mark items ordered, view suppliers |
+| Admin (future) | Full CRUD on all objects |
 
-Role is stored in Supabase `user_metadata.role` set at invite time. Enforce in both RLS policies and Next.js middleware.
+- Role stored in `profiles.role` (populated on signup, verified server-side).
+- RLS policies at lock-down sprint: `auth.uid() = user_id` for writes; role check for sensitive status transitions.
+- Status transitions (`ordered`, `delivered`) enforced in server actions — UI-only guards are not sufficient.
 
-## Lock-down Sprint
-Replace all v1 permissive policies with `auth.uid() = user_id` (or role-check) policies. Add middleware to block unauthenticated writes. Run before any real stock data is entered.
-
-## Approved-Tools Rule
-Edge Functions call only named, scoped DB operations. No `eval`, no `run_any`, no dynamic SQL from user input. All user-supplied strings are parameterised.
+## Approved Tools Rule
+- Only named tools listed in `AGENTIC_LAYER.md` may be invoked by any automated process.
+- No `run_any`, `eval`, or dynamic SQL construction from user input.
+- Every tool call is logged to `audit_logs` before execution and after result.
 
 ## Audit Principle
-Every state-changing action (product write, list generation, import) logs actor, timestamp, and before/after payload. Logs are append-only. Deletion of logs is human-only and requires a second admin confirmation.
+- `audit_logs` is insert-only. No application code path updates or deletes audit rows.
+- Before/after state snapshots stored as JSONB for every write to `consumables`, `reorder_items`, and `usage_logs`.
+- If a security or data-loss action is outside the builder's expertise, stop and involve a qualified engineer.
